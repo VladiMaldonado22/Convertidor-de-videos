@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VMDownLoads</title>
+    <style>
+        body { font-family: sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .box { background: #1e293b; padding: 30px; border-radius: 15px; text-align: center; max-width: 400px; width: 100%; box-sizing: border-box; }
+        input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #334155; background: #0f172a; color: white; border-radius: 8px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #00f2fe; border: none; color: #0f172a; font-weight: bold; border-radius: 8px; cursor: pointer; }
+        .status { margin-top: 15px; color: #38bdf8; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div class="box">
+        <h2>VMDownLoads</h2>
+        <input type="text" id="urlInput" placeholder="Pega el enlace de TikTok, YT o Reels...">
+        <button onclick="iniciarDescarga()">Descargar</button>
+        <div class="status" id="statusField"></div>
+    </div>
+
+    <script>
+        // Vincula el service worker básico para la PWA
+        if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js'); }); }
+
+        async function iniciarDescarga() {
+            const url = document.getElementById('urlInput').value;
+            const status = document.getElementById('statusField');
+            if (!url) return alert('Pega un enlace válido');
+
+            status.innerText = "Procesando enlace en el servidor...";
+
+            try {
+                // Reemplaza 'localhost' por la IP de tu PC si pruebas desde el celular
+                const respuesta = await fetch('http://localhost:5000/descargar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+
+                if (!respuesta.ok) throw new Error();
+
+                status.innerText = "Recibiendo archivo...";
+                const blob = await respuesta.blob();
+                const link = document.createElement('a');
+                link.href = window.URL.createObjectURL(blob);
+                link.download = `video_${Date.now()}.mp4`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+
+                status.innerText = "¡Descarga completada!";
+                document.getElementById('urlInput').value = "";
+            } catch (e) {
+                status.innerText = "Error al descargar el video.";
+            }
+        }
+    </script>
+</body>
+</html>
