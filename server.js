@@ -8,38 +8,41 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const DOWNLOAD_FOLDER = path.join(__dirname, 'videos_descargados');
+const DOWNLOAD_FOLDER = path.join(__dirname, 'videos_temporales');
 if (!fs.existsSync(DOWNLOAD_FOLDER)) fs.mkdirSync(DOWNLOAD_FOLDER);
 
 app.post('/descargar', (req, res) => {
-    const { url } = req.body;
+    const { url, formato } = req.body;
     if (!url) return res.status(400).json({ error: "Falta la URL" });
 
     const idUnico = Date.now();
-    const outputTemplate = path.join(DOWNLOAD_FOLDER, `${idUnico}_%(title)s.%(ext)s`);
+    const extension = formato === 'mp3' ? 'mp3' : 'mp4';
+    const archivoFinalPath = path.join(DOWNLOAD_FOLDER, `${idUnico}.${extension}`);
     
-    // Filtro automático: si es TikTok busca el video limpio sin marca de agua
-    const formato = url.includes('tiktok.com') ? 'download_addr/best' : 'bestvideo+bestaudio/best';
+    // Filtro estricto para forzar formatos limpios sin marcas usando python interno de Render
+    let comandoYtdlp = `yt-dlp -f "best" -o "${archivoFinalPath}" "${url}"`;
     
-    // Ejecuta el extractor universal directo desde la consola del servidor
-    const comando = `npx @yt-dlp/executable -f "${formato}" -o "${outputTemplate}" "${url}"`;
+    if (formato === 'mp3') {
+        comandoYtdlp = `yt-dlp -x --audio-format mp3 -o "${archivoFinalPath}" "${url}"`;
+    } else if (url.includes('tiktok.com')) {
+        comandoYtdlp = `yt-dlp -f "download_addr/best" -o "${archivoFinalPath}" "${url}"`;
+    }
 
-    exec(comando, (error) => {
-        if (error) return res.status(500).json({ error: "Error al procesar el video" });
+    exec(comandoYtdlp, (error) => {
+        if (error) {
+            console.error(error);
+            return res.status(500).json({ error: "Error al extraer multimedia" });
+        }
 
-        // Busca el archivo descargado en la carpeta
-        const archivos = fs.readdirSync(DOWNLOAD_FOLDER);
-        const archivoFinal = archivos.find(f => f.startsWith(idUnico.toString()));
-
-        if (archivoFinal) {
-            const rutaCompleta = path.join(DOWNLOAD_FOLDER, archivoFinal);
-            res.download(rutaCompleta, () => {
-                fs.unlinkSync(rutaCompleta); // Borra el archivo del servidor después de enviarlo
+        if (fs.existsSync(archivoFinalPath)) {
+            res.download(archivoFinalPath, () => {
+                fs.unlinkSync(archivoFinalPath); // Limpia el servidor
             });
         } else {
-            res.status(404).json({ error: "Archivo no encontrado" });
+            res.status(404).json({ error: "Archivo no generado" });
         }
     });
 });
 
-app.listen(5000, () => console.log("🚀 Servidor JavaScript corriendo en el puerto 5000"));
+const PORT = process.env.PORT || 10000;
+app.listen(PORT, () => console.log(`🚀 Servidor VMDownLoads activo en puerto ${PORT}`));
